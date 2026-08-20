@@ -52,21 +52,43 @@ const saved=JSON.parse(localStorage.getItem('juzAmmaSaved')||'[]');
 
 async function load(){
   try{
-    const r=await fetch(`${API}/juz/30/editions/quran-uthmani,id.indonesian`);
-    const j=await r.json();
+    const [arRes,idRes]=await Promise.all([
+      fetch(`${API}/juz/30/quran-uthmani`),
+      fetch(`${API}/juz/30/id.indonesian`)
+    ]);
+    if(!arRes.ok || !idRes.ok) throw new Error('API error');
+    const [arJson,idJson]=await Promise.all([arRes.json(),idRes.json()]);
     const maps={};
-    for(const ed of j.data){
-      for(const a of ed.ayahs){
-        maps[a.surah.number]??={number:a.surah.number,name:a.surah.name,english:a.surah.englishName,ayahs:[]};
-        let x=maps[a.surah.number].ayahs.find(v=>v.number===a.numberInSurah);
-        if(!x){x={number:a.numberInSurah};maps[a.surah.number].ayahs.push(x)}
-        if(ed.edition.identifier==='quran-uthmani') x.ar=a.text;
-        if(ed.edition.identifier==='id.indonesian') x.id=a.text;
+
+    for(const a of arJson.data.ayahs){
+      maps[a.surah.number]??={
+        number:a.surah.number,
+        name:a.surah.name,
+        english:a.surah.englishName,
+        ayahs:[]
+      };
+      maps[a.surah.number].ayahs.push({
+        number:a.numberInSurah,
+        globalNumber:a.number,
+        ar:a.text,
+        id:''
+      });
+    }
+
+    for(const a of idJson.data.ayahs){
+      const surah=maps[a.surah.number];
+      if(surah){
+        const x=surah.ayahs.find(v=>v.number===a.numberInSurah);
+        if(x) x.id=a.text;
       }
     }
+
     all=Object.values(maps);
     renderList(all);
-  }catch(e){$('#list').innerHTML='<div class="empty">Gagal memuat data. Periksa internet lalu muat ulang halaman.</div>'}
+  }catch(e){
+    console.error(e);
+    $('#list').innerHTML='<div class="empty">Gagal memuat data Al-Qur’an. Periksa koneksi internet lalu muat ulang halaman.</div>';
+  }
 }
 function renderList(items){
   $('#list').innerHTML=items.map(s=>`<button class="surah" onclick="openSurah(${s.number})"><div class="num">${s.number}</div><div class="name"><b>${s.english}</b><span>${s.name} • ${s.ayahs.length} ayat</span></div><div class="arabic">${s.name}</div></button>`).join('')||'<div class="empty">Surah tidak ditemukan.</div>';
@@ -78,9 +100,9 @@ function openSurah(n){
   $('#ayahs').innerHTML=current.ayahs.map(a=>`<article class="ayah"><div class="ar">${a.ar}<span class="ayahno">${a.number}</span></div><div class="id">${a.id}</div><div class="actions"><button onclick="playAyah(${a.number})">▶ Ayat</button><button onclick="saveAyah(${a.number})">${saved.includes(current.number+'-'+a.number)?'★ Tersimpan':'☆ Tandai'}</button></div></article>`).join('');
   scrollTo(0,0);
 }
-function audioUrl(surah,ayah){return `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${String(surah).padStart(3,'0')}${String(ayah).padStart(3,'0')}.mp3`}
-function playAyah(n){audio.src=audioUrl(current.number,n);audio.play().catch(()=>{})}
-function playSurah(){let i=0; const next=()=>{if(!current||i>=current.ayahs.length)return; audio.src=audioUrl(current.number,current.ayahs[i++].number);audio.onended=next;audio.play().catch(()=>{})};next()}
+function audioUrl(globalAyah){return `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${globalAyah}.mp3`}
+function playAyah(n){const a=current.ayahs.find(x=>x.number===n);if(!a)return;audio.src=audioUrl(a.globalNumber);audio.play().catch(()=>{})}
+function playSurah(){let i=0; const next=()=>{if(!current||i>=current.ayahs.length)return; audio.src=audioUrl(current.ayahs[i++].globalNumber);audio.onended=next;audio.play().catch(()=>{})};next()}
 function stopAudio(){audio.pause();audio.onended=null}
 function saveAyah(n){const k=current.number+'-'+n;const i=saved.indexOf(k);if(i>=0)saved.splice(i,1);else saved.push(k);localStorage.setItem('juzAmmaSaved',JSON.stringify(saved));openSurah(current.number)}
 $('#back').onclick=()=>{$('#reader').classList.remove('active');$('#home').style.display='block';stopAudio();scrollTo(0,0)}
