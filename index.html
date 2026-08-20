@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Juz Amma gratis - baca, dengarkan, cari ayat, dan tandai ayat favorit.">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg">
+  <title>Juz Amma Gratis</title>
+  <style>
+    :root{--bg:#f8fafc;--card:#fff;--text:#0f172a;--muted:#64748b;--line:#e2e8f0;--accent:#0f766e;--accent2:#115e59;--soft:#ecfdf5}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    header{position:sticky;top:0;z-index:5;background:rgba(248,250,252,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+    .wrap{max-width:760px;margin:auto;padding:16px}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-weight:800;font-size:20px}.sub{color:var(--muted);font-size:12px;margin-top:2px}
+    button,input{font:inherit}button{border:0;border-radius:12px;padding:10px 13px;background:var(--card);color:var(--text);box-shadow:0 1px 4px #0001;cursor:pointer}
+    .icon{font-size:18px;padding:9px 11px}.search{width:100%;margin-top:14px;padding:13px 15px;border:1px solid var(--line);background:var(--card);border-radius:14px;outline:none}
+    .hero{margin:18px 0;padding:18px;border-radius:20px;background:linear-gradient(135deg,#0f766e,#134e4a);color:white}.hero h1{margin:0 0 6px}.hero p{margin:0;color:#d1fae5}
+    .grid{display:grid;gap:10px}.surah{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--line);background:var(--card);border-radius:16px}
+    .num{width:42px;height:42px;border-radius:12px;background:var(--soft);color:var(--accent2);display:grid;place-items:center;font-weight:800}
+    .name{flex:1}.name b{display:block}.name span{color:var(--muted);font-size:12px}.arabic{font-family:"Noto Naskh Arabic","Amiri",serif;font-size:23px}
+    .reader{display:none}.reader.active{display:block}.back{margin:8px 0}.ayah{padding:20px 4px;border-bottom:1px solid var(--line)}.ayah .ar{font-family:"Noto Naskh Arabic","Amiri",serif;font-size:30px;line-height:2;text-align:right}.ayah .id{font-size:15px;line-height:1.65;color:#334155;margin-top:10px}.ayahno{display:inline-grid;place-items:center;width:27px;height:27px;border-radius:50%;background:var(--soft);color:var(--accent2);font-size:12px;margin-left:7px}
+    .actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.empty{text-align:center;padding:30px;color:var(--muted)}
+    footer{padding:30px 16px;color:var(--muted);font-size:12px;text-align:center}.loading{text-align:center;padding:30px;color:var(--muted)}
+    body.dark{--bg:#020617;--card:#0f172a;--text:#e2e8f0;--muted:#94a3b8;--line:#1e293b;--soft:#042f2e}body.dark header{background:rgba(2,6,23,.94)}body.dark .ayah .id{color:#cbd5e1}
+  </style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top"><div><div class="brand">📖 Juz Amma Gratis</div><div class="sub">Baca & dengarkan tanpa login</div></div><button class="icon" id="theme" title="Tema">🌙</button></div>
+  <input id="search" class="search" placeholder="Cari surah atau nomor surah…">
+</div></header>
+<main class="wrap">
+  <section id="home">
+    <div class="hero"><h1>Juz 30</h1><p>Surah An-Naba' sampai An-Nas • tersimpan di perangkat untuk fitur favorit.</p></div>
+    <div id="list" class="grid"><div class="loading">Memuat Juz Amma…</div></div>
+  </section>
+  <section id="reader" class="reader">
+    <button class="back" id="back">← Kembali</button>
+    <div id="readerHead"></div>
+    <div id="ayahs"></div>
+  </section>
+</main>
+<footer>Data Al-Qur'an dimuat dari Al Quran Cloud API. Aplikasi ini gratis dan tidak memerlukan server sendiri.</footer>
+<script>
+const API='https://api.alquran.cloud/v1';
+let all=[], current=null, audio=new Audio();
+
+const $=s=>document.querySelector(s);
+const saved=JSON.parse(localStorage.getItem('juzAmmaSaved')||'[]');
+
+async function load(){
+  try{
+    const r=await fetch(`${API}/juz/30/editions/quran-uthmani,id.indonesian`);
+    const j=await r.json();
+    const maps={};
+    for(const ed of j.data){
+      for(const a of ed.ayahs){
+        maps[a.surah.number]??={number:a.surah.number,name:a.surah.name,english:a.surah.englishName,ayahs:[]};
+        let x=maps[a.surah.number].ayahs.find(v=>v.number===a.numberInSurah);
+        if(!x){x={number:a.numberInSurah};maps[a.surah.number].ayahs.push(x)}
+        if(ed.edition.identifier==='quran-uthmani') x.ar=a.text;
+        if(ed.edition.identifier==='id.indonesian') x.id=a.text;
+      }
+    }
+    all=Object.values(maps);
+    renderList(all);
+  }catch(e){$('#list').innerHTML='<div class="empty">Gagal memuat data. Periksa internet lalu muat ulang halaman.</div>'}
+}
+function renderList(items){
+  $('#list').innerHTML=items.map(s=>`<button class="surah" onclick="openSurah(${s.number})"><div class="num">${s.number}</div><div class="name"><b>${s.english}</b><span>${s.name} • ${s.ayahs.length} ayat</span></div><div class="arabic">${s.name}</div></button>`).join('')||'<div class="empty">Surah tidak ditemukan.</div>';
+}
+function openSurah(n){
+  current=all.find(s=>s.number===n); if(!current)return;
+  $('#home').style.display='none';$('#reader').classList.add('active');
+  $('#readerHead').innerHTML=`<div class="hero"><h1>${current.english}</h1><p>${current.name} • ${current.ayahs.length} ayat</p><div class="actions"><button onclick="playSurah()">▶ Putar audio</button><button onclick="stopAudio()">■ Berhenti</button></div></div>`;
+  $('#ayahs').innerHTML=current.ayahs.map(a=>`<article class="ayah"><div class="ar">${a.ar}<span class="ayahno">${a.number}</span></div><div class="id">${a.id}</div><div class="actions"><button onclick="playAyah(${a.number})">▶ Ayat</button><button onclick="saveAyah(${a.number})">${saved.includes(current.number+'-'+a.number)?'★ Tersimpan':'☆ Tandai'}</button></div></article>`).join('');
+  scrollTo(0,0);
+}
+function audioUrl(surah,ayah){return `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${String(surah).padStart(3,'0')}${String(ayah).padStart(3,'0')}.mp3`}
+function playAyah(n){audio.src=audioUrl(current.number,n);audio.play().catch(()=>{})}
+function playSurah(){let i=0; const next=()=>{if(!current||i>=current.ayahs.length)return; audio.src=audioUrl(current.number,current.ayahs[i++].number);audio.onended=next;audio.play().catch(()=>{})};next()}
+function stopAudio(){audio.pause();audio.onended=null}
+function saveAyah(n){const k=current.number+'-'+n;const i=saved.indexOf(k);if(i>=0)saved.splice(i,1);else saved.push(k);localStorage.setItem('juzAmmaSaved',JSON.stringify(saved));openSurah(current.number)}
+$('#back').onclick=()=>{$('#reader').classList.remove('active');$('#home').style.display='block';stopAudio();scrollTo(0,0)}
+$('#search').oninput=e=>{const q=e.target.value.toLowerCase();renderList(all.filter(s=>String(s.number)===q||s.english.toLowerCase().includes(q)||s.name.toLowerCase().includes(q)))}
+$('#theme').onclick=()=>{document.body.classList.toggle('dark');localStorage.setItem('dark',document.body.classList.contains('dark'));$('#theme').textContent=document.body.classList.contains('dark')?'☀️':'🌙'}
+if(localStorage.getItem('dark')==='true'){document.body.classList.add('dark');$('#theme').textContent='☀️'}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+load();
+</script>
+</body>
+</html>
